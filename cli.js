@@ -457,6 +457,9 @@ ENVIRONMENT
   PUPPETEER_EXECUTABLE_PATH  Browser executable path. Useful when
                              puppeteer's bundled Chrome isn't compatible
                              with the host (e.g. ARM64 Linux).
+  H2V_CHROME_ARGS            Extra Chrome command-line flags for capture
+                             browsers (space-separated), added after
+                             h2v's own (incl. --force-gpu-mem-available-mb).
 `;
 
 function printHelp() {

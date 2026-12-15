@@ -143,6 +143,14 @@ Memory scales linearly with K — each browser is its own Chrome process, ~300�
 
 ---
 
+## Browser launch and page errors
+
+`launchBrowser` starts every capture browser with `--force-gpu-mem-available-mb=8192`. Chrome's default GPU tile budget is small; a page with large high-resolution composited layers overflows it and Chrome evicts tiles, so screenshots show missing or stale rectangles that flicker frame to frame, worst with several exports running at once (measured on a 4K scene: 11–23 bad frames per second with 6 parallel exports, 0 with the flag). It is a ceiling, not a reservation: Chrome's GPU process peaked at ~1.3 GB with it vs ~1.06 GB without on that scene. `H2V_CHROME_ARGS` appends more flags.
+
+`preparePage` listens for Puppeteer's `pageerror` (uncaught exceptions and unhandled rejections) on every capture page, sharded helper browsers included, and keeps the first one per page. `throwIfPageError` runs at the end of `preparePage`, before each frame is written and after each capture loop, so the job fails before its video is encoded. A synchronous throw in `seek()` rejects the `page.evaluate` instead of raising `pageerror`; `seekPage` rewraps it with the same message. `--allow-page-errors` turns `pageerror` into warnings. `console.error()` is deliberately ignored (too noisy to fail on).
+
+---
+
 ## Encoding pipeline
 
 ffmpeg consumes the captured frames and produces the final video. Per-codec arg construction lives in `buildEncodeArgs(opts)` in `cli.js`; the inputs are `opts.codec`, `opts.qualityPreset` (which influences pix_fmt, encoder preset, tune choice, ProRes profile), and `opts.crf`.

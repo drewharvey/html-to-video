@@ -10,7 +10,7 @@ Prerequisites:
 
 - **Node.js 18+**
 - **ffmpeg** on PATH (`brew install ffmpeg` on macOS, `apt install ffmpeg` on Debian/Ubuntu)
-- A working Chrome/Chromium for Puppeteer to launch. Bundled automatically on macOS and x86_64 Linux. On ARM64 Linux, set `PUPPETEER_EXECUTABLE_PATH` to a system-installed Chromium.
+- A working Chrome/Chromium for Puppeteer to launch. Bundled automatically on macOS and x86_64 Linux. On ARM64 Linux, set `PUPPETEER_EXECUTABLE_PATH` to a system-installed Chromium. `H2V_CHROME_ARGS` passes extra Chrome flags (see [Troubleshooting](docs/cli.md#troubleshooting)).
 
 ```
 git clone <this repo>
@@ -63,6 +63,8 @@ A worked example: [`demo/`](demo/) contains a 12-animation storyboard exercising
 - **Performance** — parallel concurrency, recording slowdown
 - **Output paths** — output directory, exact filename, dry-run, no-encode
 - **Page errors** — an uncaught error or unhandled rejection in the page aborts the export (no video written); `--allow-page-errors` logs it as a warning and records anyway. `console.error()` never aborts
+
+Troubleshooting (page errors, flickering tiles in 4K exports): [`docs/cli.md`](docs/cli.md#troubleshooting).
 
 For values, defaults, validation, and edge cases: [`docs/cli.md`](docs/cli.md).
 

@@ -520,6 +520,7 @@ That's the minimum the file needs to cooperate with h2v. Add the theming or bund
 - **No JavaScript imports.** h2v doesn't inject any script tags into your page (other than the time-slowdown shim that runs before any of your code).
 - **No layout assumptions.** h2v records whatever fills the configured viewport (`--width` × `--height`, default 1280×720). If your animation overflows, the overflow is cropped.
 - **No required IDs, classes, or framework.** Plain HTML/CSS/JS or any framework that compiles to it.
+- **No uncaught errors.** An uncaught exception or unhandled promise rejection, at load or during capture, fails the export with no video written: a page that throws usually renders with content missing. Make sure the page runs clean in a browser's console first (`console.error()` is fine). `--allow-page-errors` records it anyway.
 - **No required wait signal.** h2v starts capturing immediately after `load`. If your animation needs setup time before the "real" motion begins, build that into the duration or shift the animation to start later.
 
 ---

@@ -294,6 +294,9 @@ ENVIRONMENT
   PUPPETEER_EXECUTABLE_PATH  Browser executable path. Useful when
                              puppeteer's bundled Chrome isn't compatible
                              with the host (e.g. ARM64 Linux).
+  H2V_CHROME_ARGS            Extra Chrome command-line flags for capture
+                             browsers (space-separated), added after
+                             h2v's own (incl. --force-gpu-mem-available-mb).
 ```
 <!-- END: auto-generated -->
 
@@ -638,6 +641,14 @@ The `data-h2v-recording` and `data-h2v-hide` hooks are **not** applied during re
 
 ---
 
+## Troubleshooting
+
+**Export fails with `ERROR: page error in <file>: …`.** The page threw an uncaught exception or left a promise rejection unhandled, while loading or during capture. A page that throws usually renders with part of its content missing, so h2v stops that run and writes no video (exit 1, captures cleaned up). The message gives the error and its first stack line (`file:///…:line:col`). Fix the page; open it in a browser and check the console. To record it anyway, pass `--allow-page-errors`: each error is then printed as a `warning:` and the export continues. A throw inside `window.seek()` itself (`… in seek(<ms>): …`) always fails, since that frame can't be trusted. `console.error()` output never fails an export.
+
+**Flickering rectangles, or missing or stale tiles, in 4K exports.** Chrome ran out of GPU tile memory and evicted tiles. Pages with large high-resolution composited layers (a camera that rasterizes its world at 2–3× for smooth zooms, stacked canvas or PDF layers) are the usual cause, worst with several exports running at once. h2v launches Chrome with `--force-gpu-mem-available-mb=8192` to prevent this (measured: 11–23 bad frames per second with 6 parallel exports without it, 0 with it). It is a ceiling, not a reservation. If a heavier page still shows it, raise the budget with `H2V_CHROME_ARGS="--force-gpu-mem-available-mb=12288"`, or run fewer exports at once.
+
+---
+
 ## Limitations
 
 - **No recursion in `export` / `bundle`.** For those commands, directory expansion only finds `*.html` at the top level of the named directory. (`h2v review` *is* recursive — see [Recursive discovery and directory grouping](#recursive-discovery-and-directory-grouping).)
@@ -653,6 +664,7 @@ The `data-h2v-recording` and `data-h2v-hide` hooks are **not** applied during re
 | Var | Effect |
 |---|---|
 | `PUPPETEER_EXECUTABLE_PATH` | Override the browser binary Puppeteer launches. Useful when the bundled Chrome can't run on your host (e.g. ARM64 Linux). |
+| `H2V_CHROME_ARGS` | Extra Chrome flags for every capture browser, space-separated (e.g. `H2V_CHROME_ARGS="--force-gpu-mem-available-mb=12288"`). Appended after h2v's own flags, so a repeated flag overrides h2v's value. |
 
 ---
 
