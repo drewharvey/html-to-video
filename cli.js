@@ -3838,7 +3838,16 @@ function checkMemoryBudget(jobs, opts, concurrency) {
 function launchBrowser(puppeteer) {
   return puppeteer.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    // --force-gpu-mem-available-mb: Chrome's default GPU tile budget is small. A page with large or
+    // high-resolution composited layers (a camera that rasterizes its world at 2–3× for smooth zooms,
+    // stacked PDF/canvas layers) overflows it, and Chrome evicts tiles: screenshots then show missing
+    // or stale rectangles that flicker frame to frame, worst when several exports run at once.
+    // Measured on the Vaadin 25.4 overview (scene 07): 11–23 bad frames per second with 6 exports
+    // running, 0 with this flag. It is a ceiling, not a reservation: Chrome's GPU process peaked at
+    // ~1.06 GB without it and ~1.30 GB with it on that scene.
+    // H2V_CHROME_ARGS adds more flags (space-separated).
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--force-gpu-mem-available-mb=8192',
+      ...(process.env.H2V_CHROME_ARGS ? process.env.H2V_CHROME_ARGS.split(/\s+/).filter(Boolean) : [])],
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
   });
 }
