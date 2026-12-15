@@ -370,6 +370,11 @@ EXPORT FLAGS
   --no-ffmpeg         Skip the encode step. Captured frames stay in
                       ./captures/ (no cleanup); --capture-format decides
                       whether they're JPEG or PNG.
+  --allow-page-errors Keep recording when the page throws an uncaught error
+                      or unhandled rejection (logged as a warning). By
+                      default such an error aborts the export with no video
+                      written, since a throwing page usually renders with
+                      content missing. console.error() never aborts.
   --dry-run           Print the recording plan and exit (no browser needed).
   --paste             Read HTML from the terminal (or piped stdin) instead
                       of from a file path. Interactive: paste with Ctrl+V,
@@ -598,6 +603,7 @@ function parseArgs(argv) {
       opts.alphaModeExplicit = true;
     }
     else if (a === '--no-ffmpeg') opts.skipFfmpeg = true;
+    else if (a === '--allow-page-errors') opts.allowPageErrors = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--no-open') opts.skipOpen = true;
     else if (a === '--paste') opts.paste = true;
@@ -1501,12 +1507,68 @@ const SHIM_SOURCE = `(function(sf) {
 // Recording
 // =========================================================================
 
+// Uncaught page errors (exceptions and unhandled rejections — Puppeteer's
+// 'pageerror'; console.error() is deliberately not included). A page that
+// throws usually renders with part of its content missing, so by default the
+// first error aborts the job before its video is written; --allow-page-errors
+// only logs them. The first error per page is kept here and thrown by
+// throwIfPageError, which the capture loops call per frame.
+const pageErrors = new WeakMap();
+
+function describePageError(err) {
+  const message = (err && err.message) || String(err);
+  const at = String((err && err.stack) || '').split('\n').find((l) => /^\s*at /.test(l));
+  return at ? `${message} (${at.trim()})` : message;
+}
+
+function pageFileLabel(job) {
+  return relativeToHere(job.inputPath) + (job.mode === 'bundle' ? ` (${job.bundleId})` : '');
+}
+
+function pageErrorFor(job, err, where = '', hint = true) {
+  const e = new Error(
+    `page error in ${pageFileLabel(job)}${where}: ${describePageError(err)}` +
+    (hint ? '\n  Fix the page, or pass --allow-page-errors to record it anyway.' : '')
+  );
+  e.pageError = true;
+  return e;
+}
+
+function watchPageErrors(page, job, opts) {
+  page.on('pageerror', (err) => {
+    if (opts.allowPageErrors) {
+      console.warn(`    warning: page error in ${pageFileLabel(job)}: ${describePageError(err)}`);
+    } else if (!pageErrors.has(page)) {
+      pageErrors.set(page, pageErrorFor(job, err));
+    }
+  });
+}
+
+// seek() throwing synchronously rejects the evaluate rather than raising
+// 'pageerror'. That always fails the job (the frame can't be trusted, so
+// --allow-page-errors doesn't apply); this just gives it the same readable
+// message.
+async function seekPage(page, job, ms) {
+  try {
+    await page.evaluate((t) => window.seek(t), ms);
+  } catch (err) {
+    // Its stack holds only Puppeteer/Node frames (the page's are dropped).
+    throw pageErrorFor(job, { message: err.message }, ` in seek(${Math.round(ms)})`, false);
+  }
+}
+
+function throwIfPageError(page) {
+  const err = pageErrors.get(page);
+  if (err) throw err;
+}
+
 // Open a page, inject the pre-load preamble, navigate, detect the driver,
 // and apply per-driver setup. Returns { page, driver }; the caller owns
 // page.close(). Shared by the single-browser recorder (recordJob) and the
 // frame-sharded recorder (recordJobSharded).
 async function preparePage(browser, job, opts) {
   const page = await browser.newPage();
+  watchPageErrors(page, job, opts);
   await page.setViewport({
     width: job.width,
     height: job.height,
@@ -1606,6 +1668,7 @@ async function preparePage(browser, job, opts) {
     await new Promise((r) => setTimeout(r, 150));
   }
 
+  throwIfPageError(page);
   return { page, driver };
 }
 
@@ -1630,6 +1693,7 @@ function screenshotOptsFor(opts) {
 // Write the current page render as frame `n` (1-based on disk to match
 // ffmpegStitch's -start_number 1). Shared by both capture loops.
 async function writeFrame(page, screenshotOpts, captureDir, captureExt, n) {
+  throwIfPageError(page);
   await page.screenshot({
     ...screenshotOpts,
     path: path.join(captureDir, String(n).padStart(4, '0') + '.' + captureExt),
@@ -1666,14 +1730,15 @@ async function captureSeekRange(
   // screenshot, so the prefix replay is cheap relative to capture. No-op for
   // frameStart === 0 (the single-worker path and shard 0).
   for (let i = 0; i < frameStart; i++) {
-    await page.evaluate((ms) => window.seek(ms), (i * 1000) / opts.fps);
+    await seekPage(page, job, (i * 1000) / opts.fps);
   }
   for (let i = frameStart; i < frameEnd; i++) {
     const t = (i * 1000) / opts.fps;
-    await page.evaluate((ms) => window.seek(ms), t);
+    await seekPage(page, job, t);
     await writeFrame(page, screenshotOpts, captureDir, captureExt, i + 1);
     reportProgress(i + 1, job.totalFrames, opts.fps, quiet);
   }
+  throwIfPageError(page);
 }
 
 // Play capture: pace screenshots at S × frame-interval real ms so the slowed
@@ -1692,6 +1757,7 @@ async function capturePlay(
     await writeFrame(page, screenshotOpts, captureDir, captureExt, i);
     reportProgress(i, job.totalFrames, opts.fps, quiet);
   }
+  throwIfPageError(page);
 }
 
 function driverLogLine(driver, opts) {
@@ -4131,7 +4197,8 @@ async function main() {
 // design intact while giving the tests a seam (no subprocess/browser cost).
 if (require.main === module) {
   main().catch((err) => {
-    console.error('\nERROR:', err && err.stack ? err.stack : err);
+    // A page error's message is the whole story; its Node stack is noise.
+    console.error('\nERROR:', err && err.pageError ? err.message : err && err.stack ? err.stack : err);
     process.exit(1);
   });
 } else {

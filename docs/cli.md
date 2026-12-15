@@ -207,6 +207,11 @@ EXPORT FLAGS
   --no-ffmpeg         Skip the encode step. Captured frames stay in
                       ./captures/ (no cleanup); --capture-format decides
                       whether they're JPEG or PNG.
+  --allow-page-errors Keep recording when the page throws an uncaught error
+                      or unhandled rejection (logged as a warning). By
+                      default such an error aborts the export with no video
+                      written, since a throwing page usually renders with
+                      content missing. console.error() never aborts.
   --dry-run           Print the recording plan and exit (no browser needed).
   --paste             Read HTML from the terminal (or piped stdin) instead
                       of from a file path. Interactive: paste with Ctrl+V,

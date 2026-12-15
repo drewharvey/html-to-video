@@ -62,6 +62,7 @@ A worked example: [`demo/`](demo/) contains a 12-animation storyboard exercising
 - **Selection** — theme, duration override
 - **Performance** — parallel concurrency, recording slowdown
 - **Output paths** — output directory, exact filename, dry-run, no-encode
+- **Page errors** — an uncaught error or unhandled rejection in the page aborts the export (no video written); `--allow-page-errors` logs it as a warning and records anyway. `console.error()` never aborts
 
 For values, defaults, validation, and edge cases: [`docs/cli.md`](docs/cli.md).
 
